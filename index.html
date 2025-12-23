@@ -1,0 +1,279 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Gemini AI Chat</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/marked/9.1.2/marked.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600&display=swap');
+        
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #0f172a;
+            color: #f1f5f9;
+        }
+
+        .code-container {
+            position: relative;
+            margin: 1.5rem 0;
+            border-radius: 0.75rem;
+            overflow: hidden;
+            border: 1px solid #334155;
+            background: #1e293b;
+        }
+
+        .code-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 0.5rem 1rem;
+            background: #334155;
+            font-size: 0.75rem;
+            color: #94a3b8;
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+        }
+
+        .copy-btn {
+            background: #475569;
+            color: white;
+            border: none;
+            padding: 4px 12px;
+            border-radius: 4px;
+            cursor: pointer;
+            transition: all 0.2s;
+            font-weight: 500;
+        }
+
+        .copy-btn:hover {
+            background: #64748b;
+        }
+
+        .copy-btn.copied {
+            background: #10b981;
+        }
+
+        pre {
+            margin: 0 !important;
+            padding: 1rem !important;
+            overflow-x: auto;
+            background: transparent !important;
+        }
+
+        code {
+            font-family: 'Fira Code', 'Cascadia Code', monospace !important;
+            font-size: 0.9rem !important;
+        }
+
+        .message-bubble {
+            max-width: 85%;
+            animation: fadeIn 0.3s ease-out;
+        }
+
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(10px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        .custom-scrollbar::-webkit-scrollbar {
+            width: 6px;
+        }
+        .custom-scrollbar::-webkit-scrollbar-track {
+            background: transparent;
+        }
+        .custom-scrollbar::-webkit-scrollbar-thumb {
+            background: #334155;
+            border-radius: 10px;
+        }
+
+        /* Markdown Styles */
+        .prose h1, .prose h2, .prose h3 { color: #f1f5f9; font-weight: 600; margin-top: 1em; }
+        .prose p { margin-bottom: 1em; line-height: 1.6; }
+        .prose ul { list-style-type: disc; padding-left: 1.5em; margin-bottom: 1em; }
+    </style>
+</head>
+<body class="h-screen flex flex-col">
+
+    <!-- Header -->
+    <header class="p-4 border-b border-slate-800 bg-slate-900/50 backdrop-blur-md flex justify-between items-center sticky top-0 z-10">
+        <div class="flex items-center gap-3">
+            <div class="w-8 h-8 bg-blue-600 rounded-full flex items-center justify-center shadow-lg shadow-blue-500/20">
+                <svg viewBox="0 0 24 24" class="w-5 h-5 fill-white"><path d="M12 2L4.5 20.29l.71.71L12 18l6.79 3 .71-.71z"/></svg>
+            </div>
+            <h1 class="text-xl font-semibold tracking-tight">Gemini Pro <span class="text-blue-400">Chat</span></h1>
+        </div>
+        <div id="status-indicator" class="text-xs text-slate-400 flex items-center gap-2">
+            <span class="w-2 h-2 bg-green-500 rounded-full"></span> Готов к работе
+        </div>
+    </header>
+
+    <!-- Chat Container -->
+    <main id="chat-window" class="flex-1 overflow-y-auto p-4 md:p-8 space-y-6 custom-scrollbar">
+            W<!-- Input Area -->
+    <footer class="p-4 bg-slate-900 border-t border-slate-800">
+        <div class="max-w-4xl mx-auto relative">
+            <textarea id="user-input" 
+                rows="1"
+                placeholder="Спросите о чем-нибудь..."
+                class="w-full bg-slate-800 border border-slate-700 rounded-2xl py-4 pl-5 pr-14 focus:outline-none focus:ring-2 focus:ring-blue-500/50 resize-none transition-all placeholder:text-slate-500"
+            ></textarea>
+            <button id="send-btn" class="absolute right-2 bottom-2 p-2 bg-blue-600 hover:bg-blue-500 text-white rounded-xl transition-colors disabled:opacity-50 disabled:cursor-not-allowed">
+                <svg viewBox="0 0 24 24" class="w-6 h-6 fill-current"><path d="M2.01 21L23 12 2.01 3 2 10l15 2-15 2z"/></svg>
+            </button>
+        </div>
+        <p class="text-center text-[10px] text-slate-500 mt-2 uppercase tracking-widest">Powered by Gemini 2.5 Flash</p>
+    </footer>
+
+    <script>
+        const apiKey = ""; // API ключ подставляется автоматически средой
+        const chatWindow = document.getElementById('chat-window');
+        const userInput = document.getElementById('user-input');
+        const sendBtn = document.getElementById('send-btn');
+        const statusIndicator = document.getElementById('status-indicator');
+
+        // Настройка marked с кастомным рендерером для блоков кода
+        const renderer = new marked.Renderer();
+        renderer.code = function(code, language) {
+            const validLang = !!(language && hljs.getLanguage(language));
+            const highlighted = validLang ? hljs.highlight(code, { language }).value : hljs.highlightAuto(code).value;
+            const langName = language || 'code';
+
+            return `
+                <div class="code-container">
+                    <div class="code-header">
+                        <span>${langName}</span>
+                        <button class="copy-btn" onclick="copyCode(this)">Копировать</button>
+                    </div>
+                    <pre><code class="hljs ${language}">${highlighted}</code></pre>
+                </div>
+            `;
+        };
+
+        marked.setOptions({ renderer });
+
+        // Функция копирования
+        window.copyCode = (btn) => {
+            const container = btn.closest('.code-container');
+            const code = container.querySelector('code').innerText;
+            
+            const textarea = document.createElement('textarea');
+            textarea.value = code;
+            document.body.appendChild(textarea);
+            textarea.select();
+            document.execCommand('copy');
+            document.body.removeChild(textarea);
+
+            const originalText = btn.innerText;
+            btn.innerText = 'Готово!';
+            btn.classList.add('copied');
+            
+            setTimeout(() => {
+                btn.innerText = originalText;
+                btn.classList.remove('copied');
+            }, 2000);
+        };
+
+        async function sendMessage() {
+            const text = userInput.value.trim();
+            if (!text) return;
+
+            // Добавляем сообщение пользователя
+            appendMessage('user', text);
+            userInput.value = '';
+            userInput.style.height = 'auto';
+            
+            // Заглушка ожидания
+            const aiMsgDiv = appendMessage('ai', 'Печатает...');
+            setLoading(true);
+
+            try {
+                let response = await fetchWithRetry(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-09-2025:generateContent?key=${apiKey}`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        contents: [{ parts: [{ text: text }] }]
+                    })
+                });
+
+                const data = await response.json();
+                const aiText = data.candidates?.[0]?.content?.parts?.[0]?.text || 'Ошибка: Не удалось получить ответ.';
+                
+                aiMsgDiv.innerHTML = `<div class="prose prose-invert max-w-none">${marked.parse(aiText)}</div>`;
+                
+            } catch (error) {
+                aiMsgDiv.innerHTML = `<span class="text-red-400">Ошибка связи с AI. Пожалуйста, попробуйте позже.</span>`;
+            } finally {
+                setLoading(false);
+                chatWindow.scrollTo({ top: chatWindow.scrollHeight, behavior: 'smooth' });
+            }
+        }
+
+        async function fetchWithRetry(url, options, retries = 5, backoff = 1000) {
+            for (let i = 0; i < retries; i++) {
+                try {
+                    const res = await fetch(url, options);
+                    if (res.ok) return res;
+                    if (res.status !== 429 && i < retries - 1) throw new Error();
+                } catch (e) {}
+                await new Promise(resolve => setTimeout(resolve, backoff));
+                backoff *= 2;
+            }
+            throw new Error('All retries failed');
+        }
+
+        function appendMessage(role, text) {
+            const div = document.createElement('div');
+            div.className = `flex ${role === 'user' ? 'justify-end' : 'justify-start'}`;
+            
+            const bubble = document.createElement('div');
+            bubble.className = `message-bubble p-4 rounded-2xl border shadow-sm ${
+                role === 'user' 
+                ? 'bg-blue-600 border-blue-500 rounded-tr-none text-white' 
+                : 'bg-slate-800 border-slate-700 rounded-tl-none text-slate-200'
+            }`;
+            
+            if (role === 'user') {
+                bubble.innerText = text;
+            } else {
+                bubble.innerHTML = text;
+            }
+            
+            div.appendChild(bubble);
+            chatWindow.appendChild(div);
+            chatWindow.scrollTo({ top: chatWindow.scrollHeight, behavior: 'smooth' });
+            return bubble;
+        }
+
+        function setLoading(isLoading) {
+            sendBtn.disabled = isLoading;
+            statusIndicator.innerHTML = isLoading 
+                ? `<span class="w-2 h-2 bg-yellow-500 rounded-full animate-pulse"></span> Gemini думает...`
+                : `<span class="w-2 h-2 bg-green-500 rounded-full"></span> Готов к работе`;
+        }
+
+        // Event Listeners
+        sendBtn.addEventListener('click', sendMessage);
+        userInput.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter' && !e.shiftKey) {
+                e.preventDefault();
+                sendMessage();
+            }
+        });
+
+        // Авто-высота textarea
+        userInput.addEventListener('input', function() {
+            this.style.height = 'auto';
+            this.style.height = (this.scrollHeight) + 'px';
+            if (this.scrollHeight > 200) {
+                this.style.overflowY = 'scroll';
+            } else {
+                this.style.overflowY = 'hidden';
+            }
+        });
+    </script>
+</body>
+</html>
